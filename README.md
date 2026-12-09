@@ -19,6 +19,7 @@ npm run build
 - KV cache: page slot ownership, active and reusable pages, and position/reference invariants.
 - Accept / reject ledger: round-level proposals, rollback and committed counts.
 - Throughput comparison: fixed-round throughput and active cache occupancy for draft lengths 2, 4, 6 and 8.
+- Parallel sequences (`src/concurrent.ts`, 「并行序列」视图): multiple independent requests advanced as interleaved scheduler waves. Each sequence keeps its own draft length, request length, rejection pattern, vocabulary and page pool; merged and solo schedules are compared on makespan/throughput, per-sequence cache occupancy and interleaved completion order. A token-by-token equivalence check (position, text, source, decision) asserts every merged output equals the same input run alone. Timings are deterministic simulated wave costs with a continuous-batching discount, so decisions never depend on the schedule.
 
 ## Baseline scope
 

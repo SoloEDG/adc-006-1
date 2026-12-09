@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowRight, Boxes, Check, CirclePlay, Gauge,
-  Layers3, RotateCcw, ShieldCheck, StepForward, X,
+  Layers3, RotateCcw, ShieldCheck, StepForward, Workflow, X,
 } from 'lucide-react'
 import { benchmark, createInitialState, invariantReport, PAGE_BYTES, runRound, setDraftLength, setPageSize, type LabState } from './domain'
+import ConcurrentLab from './ConcurrentLab'
 
-type View = 'trace' | 'draft' | 'cache' | 'records' | 'compare'
+type View = 'trace' | 'draft' | 'cache' | 'records' | 'compare' | 'parallel'
 const views: Array<{ id: View; label: string; icon: typeof Activity }> = [
   { id: 'trace', label: '解码轨迹', icon: Activity },
   { id: 'draft', label: '草稿与验证', icon: ShieldCheck },
   { id: 'cache', label: 'KV Cache', icon: Layers3 },
   { id: 'records', label: '接受 / 拒绝', icon: Boxes },
   { id: 'compare', label: '吞吐对比', icon: Gauge },
+  { id: 'parallel', label: '并行序列', icon: Workflow },
 ]
 
 function formatBytes(value: number) {
@@ -93,9 +95,11 @@ export default function App() {
             {views.map(({ id, label, icon: Icon }) => <button key={id} className={view === id ? 'view-tab active' : 'view-tab'} onClick={() => setView(id)} aria-current={view === id ? 'page' : undefined}><Icon size={15} /><span>{label}</span></button>)}
           </nav>
           <div className="run-controls">
-            <button className="icon-button" title="单步执行" aria-label="单步执行" onClick={step}><StepForward size={16} /></button>
-            <button className="run-button" onClick={() => runSeveral(5)}><CirclePlay size={16} />运行 5 轮</button>
-            <button className="icon-button" title="重置实验" aria-label="重置实验" onClick={reset}><RotateCcw size={16} /></button>
+            {view !== 'parallel' && <>
+              <button className="icon-button" title="单步执行" aria-label="单步执行" onClick={step}><StepForward size={16} /></button>
+              <button className="run-button" onClick={() => runSeveral(5)}><CirclePlay size={16} />运行 5 轮</button>
+              <button className="icon-button" title="重置实验" aria-label="重置实验" onClick={reset}><RotateCcw size={16} /></button>
+            </>}
           </div>
         </div>
 
@@ -148,6 +152,7 @@ export default function App() {
         {view === 'records' && <section className="module-view panel"><div className="module-title"><div className="panel-kicker">ACCEPT / REJECT LOG</div><h2>逐轮接受与拒绝记录</h2><p>回滚数量只统计本轮丢弃的草稿 token；替代 token 单独计入提交数。</p></div><div className="table-wrap"><table><thead><tr><th>轮次</th><th>提议</th><th>接受</th><th>拒绝</th><th>回滚</th><th>提交</th><th>缓存占用</th><th>耗时</th></tr></thead><tbody>{state.records.length ? state.records.map((record) => <tr key={record.id}><td className="mono">R{String(record.id).padStart(2, '0')}</td><td>{record.proposed}</td><td className="accepted-text">{record.accepted}</td><td className={record.rejected ? 'rejected-text' : ''}>{record.rejected}</td><td>{record.rolledBack}</td><td><strong>{record.committed}</strong></td><td>{formatBytes(record.cacheBytes)}</td><td>{record.elapsedMs.toFixed(2)} ms</td></tr>) : <tr><td colSpan={8} className="empty-cell">暂无轮次记录</td></tr>}</tbody></table></div><div className="record-footer"><span>已完成 {state.records.length} 轮</span><span>累计接受 {metrics.accepted}</span><span>累计拒绝 {metrics.rejected}</span><span>净提交 {metrics.tokens} tokens</span></div></section>}
 
         {view === 'compare' && <section className="module-view panel"><div className="module-title compare-title"><div><div className="panel-kicker">THROUGHPUT / MEMORY</div><h2>不同草稿长度对比</h2><p>统一运行 20 轮，比较净提交吞吐与活跃 KV Cache 占用。</p></div><label className="compare-control">当前长度<select value={comparisonLength} onChange={(event) => setComparisonLength(Number(event.target.value))}><option value={2}>2 tokens</option><option value={4}>4 tokens</option><option value={6}>6 tokens</option><option value={8}>8 tokens</option></select></label></div><div className="compare-grid">{comparisonData.map((item) => <article className={'compare-card ' + (item.length === comparisonLength ? 'selected' : '')} key={item.length}><div className="compare-card-head"><strong>{item.length} <small>tokens</small></strong>{item.length === comparisonLength && <span>对照</span>}</div><div className="compare-stat"><span>平均吞吐</span><strong>{item.throughput.toFixed(1)} <small>tok/s</small></strong></div><div className="bar-track"><span style={{ width: Math.max(4, item.throughput / Math.max(...comparisonData.map((row) => row.throughput)) * 100) + '%' }} /></div><div className="compare-details"><span>峰值缓存<strong>{formatBytes(item.peakCache)}</strong></span><span>净提交<strong>{item.tokens} tokens</strong></span></div></article>)}</div><div className="compare-footnote">每个配置使用相同的确定性验证序列；浏览器计时仅用于本地相对对照。</div></section>}
+        {view === 'parallel' && <ConcurrentLab />}
       </main>
       <footer className="app-footer"><span><i className="footer-mark" />DECODE LAB <span className="footer-sep">/</span> 模拟运行数据</span><span>页大小 {state.pageSize} tokens <span className="footer-sep">·</span> {state.records.length} rounds</span></footer>
     </div>
